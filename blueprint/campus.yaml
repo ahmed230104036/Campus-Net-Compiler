@@ -1,0 +1,154 @@
+# Campus Net Compiler - Blueprint File
+
+campus:
+  name: "El Sewedy University of Technology"
+  supernet: "10.0.0.0/16"
+  domain: "elsewedy.local"
+
+departments:
+  - name: "Computer Science"
+    vlan_id: 10
+    users: 150
+    description: "CS Department"
+
+  - name: "Engineering"
+    vlan_id: 20
+    users: 200
+    description: "Engineering Faculty"
+
+  - name: "Library"
+    vlan_id: 30
+    users: 50
+    description: "Central Library"
+
+  - name: "Administration"
+    vlan_id: 40
+    users: 30
+    description: "Admin Offices"
+
+  - name: "Student Dorms"
+    vlan_id: 50
+    users: 500
+    description: "Student Housing"
+
+  - name: "Server Farm"
+    vlan_id: 99
+    users: 10
+    description: "Data Center"
+
+  - name: "Medical"
+    vlan_id: 60
+    users: 80
+    description: "Medical Faculty"
+
+devices:
+  - name: "Core-SW1"
+    type: "multilayer_switch"
+    layer: "distribution"
+    stp_priority: 4096
+
+  - name: "Core-SW2"
+    type: "multilayer_switch"
+    layer: "distribution"
+    stp_priority: 8192
+
+  - name: "Access-SW1"
+    type: "access_switch"
+    layer: "access"
+    vlans: [10, 20]
+
+  - name: "Access-SW2"
+    type: "access_switch"
+    layer: "access"
+    vlans: [30, 40]
+
+  - name: "Access-SW3"
+    type: "access_switch"
+    layer: "access"
+    vlans: [50]
+
+  - name: "Access-SW4"
+    type: "access_switch"
+    layer: "access"
+    vlans: [99]
+
+  - name: "Access-SW5"
+    type: "access_switch"
+    layer: "access"
+    vlans: [60]
+
+  - name: "Edge-Router"
+    type: "router"
+    layer: "edge"
+    interfaces:
+      - name: "GigabitEthernet0/0"
+        description: "Uplink to ISP"
+        ip: "203.0.113.2/30"
+      - name: "GigabitEthernet0/1"
+        description: "Downlink to Core"
+
+  - name: "Linux-FW"
+    type: "linux_firewall"
+    layer: "edge"
+
+links:
+  - { from: "Access-SW1", to: "Core-SW1", type: "trunk", allowed_vlans: [10, 20] }
+  - { from: "Access-SW1", to: "Core-SW2", type: "trunk", allowed_vlans: [10, 20] }
+  - { from: "Access-SW2", to: "Core-SW1", type: "trunk", allowed_vlans: [30, 40] }
+  - { from: "Access-SW2", to: "Core-SW2", type: "trunk", allowed_vlans: [30, 40] }
+  - { from: "Access-SW3", to: "Core-SW1", type: "trunk", allowed_vlans: [50] }
+  - { from: "Access-SW3", to: "Core-SW2", type: "trunk", allowed_vlans: [50] }
+  - { from: "Access-SW4", to: "Core-SW1", type: "trunk", allowed_vlans: [99] }
+  - { from: "Access-SW4", to: "Core-SW2", type: "trunk", allowed_vlans: [99] }
+  - { from: "Access-SW5", to: "Core-SW1", type: "trunk", allowed_vlans: [60] }
+  - { from: "Access-SW5", to: "Core-SW2", type: "trunk", allowed_vlans: [60] }
+  - { from: "Core-SW1", to: "Edge-Router", type: "routed" }
+  - { from: "Core-SW2", to: "Edge-Router", type: "routed" }
+  - { from: "Edge-Router", to: "Linux-FW", type: "routed" }
+  - { from: "Core-SW1", to: "Core-SW2", type: "trunk", allowed_vlans: [10,20,30,40,50,60,99] }
+
+ospf:
+  process_id: 1
+  router_id_base: "1.1.1."
+  areas:
+    - id: 0
+      name: "Backbone"
+      networks: ["10.0.0.0/16"]
+  default_route: "0.0.0.0/0"
+
+acls:
+  - name: "BLOCK_DORMS_TO_SERVERS"
+    type: "extended"
+    rules:
+      - { action: "deny", protocol: "ip", source: "Student Dorms", destination: "Server Farm", log: true }
+      - { action: "permit", protocol: "ip", source: "any", destination: "any" }
+
+  - name: "ALLOW_ADMIN_ONLY"
+    type: "extended"
+    rules:
+      - { action: "permit", protocol: "ip", source: "Administration", destination: "Server Farm" }
+      - { action: "deny", protocol: "ip", source: "any", destination: "Server Farm", log: true }
+      - { action: "permit", protocol: "ip", source: "any", destination: "any" }
+
+nat:
+  inside_vlans: [10, 20, 30, 40, 50, 60]
+  outside_interface: "GigabitEthernet0/0"
+  pool:
+    name: "CAMPUS-NAT"
+    start: "203.0.113.10"
+    end: "203.0.113.20"
+    netmask: "255.255.255.0"
+  overload: true
+
+dhcp:
+  server_ip: "10.0.99.2"
+  relay_vlans: [10, 20, 30, 40, 50, 60]
+
+firewall:
+  default_policy: "DROP"
+  rules:
+    - { chain: "FORWARD", action: "ACCEPT", protocol: "tcp", dest_port: [80, 443], comment: "Allow HTTP/HTTPS" }
+    - { chain: "FORWARD", action: "ACCEPT", protocol: "tcp", dest_port: [53], comment: "Allow DNS TCP" }
+    - { chain: "FORWARD", action: "ACCEPT", protocol: "udp", dest_port: [53], comment: "Allow DNS UDP" }
+    - { chain: "FORWARD", action: "DROP", protocol: "tcp", dest_port: [22], source: "Student Dorms", comment: "Block SSH from Dorms" }
+    - { chain: "INPUT", action: "ACCEPT", protocol: "icmp", comment: "Allow Ping" }

@@ -1,0 +1,65 @@
+campus:
+  name: "Tech Startup Office"
+  supernet: "172.16.0.0/20"
+  domain: "startup.local"
+
+departments:
+  - name: "Developers"
+    vlan_id: 100
+    users: 50
+    description: "Engineering Team"
+    
+  - name: "Marketing"
+    vlan_id: 200
+    users: 25
+    description: "Marketing & Sales"
+    
+  - name: "Executives"
+    vlan_id: 300
+    users: 5
+    description: "C-Level Management"
+
+devices:
+  - name: "Main-Core-SW"
+    type: "multilayer_switch"
+    layer: "distribution"
+    
+  - name: "Floor1-SW"
+    type: "access_switch"
+    layer: "access"
+    vlans: [100, 200]
+    
+  - name: "Exec-SW"
+    type: "access_switch"
+    layer: "access"
+    vlans: [300]
+    
+  - name: "GW-Router"
+    type: "router"
+    layer: "edge"
+    interfaces:
+      - name: "GigabitEthernet0/0"
+        description: "Uplink to ISP"
+        ip: "198.51.100.2/30"
+      - name: "GigabitEthernet0/1"
+        description: "Downlink to Core"
+
+links:
+  - { from: "Floor1-SW", to: "Main-Core-SW", type: "trunk", allowed_vlans: [100, 200] }
+  - { from: "Exec-SW", to: "Main-Core-SW", type: "trunk", allowed_vlans: [300] }
+  - { from: "Main-Core-SW", to: "GW-Router", type: "routed" }
+
+ospf:
+  process_id: 50
+  router_id_base: "5.5.5."
+  areas:
+    - id: 0
+      name: "Backbone"
+      networks: ["172.16.0.0/20"]
+
+acls:
+  - name: "PROTECT_EXECS"
+    type: "extended"
+    rules:
+      - { action: "deny", protocol: "ip", source: "any", destination: "Executives", log: true }
+      - { action: "permit", protocol: "ip", source: "any", destination: "any" }
